@@ -1,0 +1,394 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Transformer (Attention Is All You Need) 3D Explorer — arXiv:1706.03762</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="#top">
+        <span class="brand-cube" aria-hidden="true"></span>
+        <div>
+          <span class="brand-title">Transformer · 3D Architecture Explorer</span>
+          <span class="brand-sub">Reference: arXiv:1706.03762 (Vaswani et al., 2017)</span>
+        </div>
+      </a>
+      <nav class="nav-links" aria-label="Primary">
+        <a href="#playground">3D Pipeline</a>
+        <a href="#compare">Compare Sentences</a>
+        <a href="#paper">Paper &amp; Math</a>
+        <a href="#benchmarks">Complexity &amp; BLEU</a>
+        <a href="#quiz">Quiz</a>
+        <a class="nav-pill" href="https://arxiv.org/pdf/1706.03762" target="_blank" rel="noopener">PDF Paper ↗</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="top">
+    <!-- Hero -->
+    <section class="hero">
+      <div class="container hero-grid">
+        <div>
+          <div class="eyebrow">Interactive 3D Explainer · Google Brain &amp; Research (NeurIPS 2017)</div>
+          <h1>Attention Is All You <span>Need</span></h1>
+          <p class="hero-lead">
+            Explore how the original <strong>Transformer</strong> architecture replaces recurrent neural networks (RNNs/LSTMs)
+            and convolutions with pure <strong>Scaled Dot-Product Self-Attention</strong> in 3D space. Trace one sentence
+            step by step, click any 3D word token to inspect its attention weights, and compare how changing even
+            <strong>one word</strong> rewires the entire attention matrix.
+          </p>
+          <div class="hero-actions">
+            <a class="btn btn-primary" href="#playground">Launch 3D Walkthrough ↓</a>
+            <a class="btn btn-ghost" href="#compare">Compare Different Sentences</a>
+          </div>
+        </div>
+        <div class="hero-stats">
+          <div class="stat-card">
+            <div class="stat-val">O(1)</div>
+            <div class="stat-lbl">Sequential Ops</div>
+            <div class="stat-note">Fully parallel vs O(n) RNNs</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-val">28.4 / 41.8</div>
+            <div class="stat-lbl">WMT 2014 BLEU</div>
+            <div class="stat-note">EN-DE (28.4) · EN-FR (41.8)</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-val">d = 512</div>
+            <div class="stat-lbl">Model Dimension</div>
+            <div class="stat-note">N = 6 Layers · h = 8 Heads</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-val">0 RNNs</div>
+            <div class="stat-lbl">Pure Attention</div>
+            <div class="stat-note">Max path length = O(1)</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3D Interactive Playground -->
+    <section id="playground" class="section">
+      <div class="container">
+        <div class="section-head">
+          <div>
+            <h2>Interactive 3D Encoder–Decoder Transformer</h2>
+            <p>Drag to orbit 360° · Scroll to zoom · Click any <strong>3D Word Token</strong> on the left to trace its Multi-Head Self-Attention arcs.</p>
+          </div>
+          <form id="custom-sentence-form" class="custom-form">
+            <input id="custom-sentence-input" type="text" placeholder="Type any sentence to tokenize..." maxlength="110" />
+            <button class="btn btn-outline btn-sm" type="submit">Run 3D Attention</button>
+          </form>
+        </div>
+
+        <!-- Sentence Presets -->
+        <div class="sentence-bar" id="sentence-bar" role="listbox" aria-label="Choose Example Sentence"></div>
+
+        <div class="workspace-grid">
+          <div class="viewport-card">
+            <div class="viewport-toolbar">
+              <div class="cam-pills">
+                <button class="pill active" data-cam="overview" type="button">Isometric</button>
+                <button class="pill" data-cam="encoder" type="button">Encoder Focus</button>
+                <button class="pill" data-cam="decoder" type="button">Decoder &amp; Mask</button>
+                <button class="pill" data-cam="top" type="button">Top-Down</button>
+                <button class="pill" id="btn-autorotate" type="button">Auto-Orbit: Off</button>
+              </div>
+              <div class="sim-controls">
+                <label class="mini-select">
+                  <span>Head:</span>
+                  <select id="select-head">
+                    <option value="1" selected>Head 1: Pronoun / Long-Range</option>
+                    <option value="2">Head 2: Verb ↔ Object</option>
+                    <option value="3">Head 3: Local Syntax</option>
+                    <option value="4">Head 4: Global Context</option>
+                  </select>
+                </label>
+                <label class="mini-select">
+                  <span>Layer:</span>
+                  <select id="select-layer">
+                    <option value="1">Layer 1 / 6</option>
+                    <option value="3">Layer 3 / 6</option>
+                    <option value="6" selected>Layer 6 / 6</option>
+                  </select>
+                </label>
+              </div>
+            </div>
+
+            <div class="canvas-stage">
+              <canvas id="transformer-3d-canvas"></canvas>
+              <div class="canvas-badge">
+                Sentence: <strong id="badge-sentence-label">Winograd: "too tired"</strong> · Query Token: <strong id="badge-token">"it"</strong>
+              </div>
+            </div>
+
+            <!-- Walkthrough Bar -->
+            <div class="walkthrough-bar">
+              <div class="wt-controls">
+                <button id="btn-prev-step" class="btn-icon" type="button" title="Previous Stage">◀</button>
+                <button id="btn-play-tour" class="btn btn-primary btn-sm" type="button">▶ Auto Tour</button>
+                <button id="btn-next-step" class="btn-icon" type="button" title="Next Stage">▶</button>
+              </div>
+              <div class="step-pills" id="step-pills"></div>
+            </div>
+
+            <div class="stage-detail-box" id="stage-detail-box"></div>
+          </div>
+
+          <!-- Right Inspector Column -->
+          <aside class="inspector-col">
+            <div class="panel-card">
+              <div class="panel-header">
+                <h3>Token &amp; Attention Inspector</h3>
+                <span class="tag-pill" id="insp-role-badge">pronoun</span>
+              </div>
+              <div class="insp-title" id="insp-title">Token: "it" (pos = 7)</div>
+              <div class="insp-sub" id="insp-sub">Click any 3D word or matrix row to inspect Q·Kᵀ/√d_k</div>
+
+              <div class="sub-block">
+                <div class="sub-label">Sinusoidal Positional Encoding PE(pos, i)</div>
+                <canvas id="pe-wave-canvas" width="320" height="72"></canvas>
+              </div>
+
+              <div class="sub-block">
+                <div class="sub-label">Encoder Self-Attention Matrix (n × n)</div>
+                <div class="matrix-row">
+                  <canvas id="attn-matrix-canvas" width="160" height="160"></canvas>
+                  <div class="top-attn-list" id="top-attn-list"></div>
+                </div>
+              </div>
+            </div>
+
+            <div class="panel-card">
+              <div class="panel-header">
+                <h3>Decoder Next-Token Softmax</h3>
+                <span class="tag-pill">Causal Mask (-∞)</span>
+              </div>
+              <div id="pred-bars" class="pred-bars"></div>
+              <p class="insight-text" id="seq-insight"></p>
+            </div>
+          </aside>
+        </div>
+      </div>
+    </section>
+
+    <!-- Same Model, Different Sentences Comparison Lab -->
+    <section id="compare" class="section section-alt">
+      <div class="container">
+        <div class="section-head">
+          <div>
+            <h2>Same Transformer, Different Sentences</h2>
+            <p>
+              Compare how identical Transformer weights (<code>W^Q, W^K, W^V, W^O</code>) and identical Sinusoidal Positional Encodings
+              dynamically produce completely different attention patterns—even when only <strong>one word</strong> changes!
+            </p>
+          </div>
+        </div>
+
+        <div class="compare-selectors">
+          <label class="compare-picker">
+            <span>Sentence A:</span>
+            <select id="compare-a"></select>
+          </label>
+          <span class="vs-badge">VS</span>
+          <label class="compare-picker">
+            <span>Sentence B:</span>
+            <select id="compare-b"></select>
+          </label>
+        </div>
+
+        <div class="compare-grid">
+          <div class="compare-card" id="compare-card-a"></div>
+          <div class="compare-card" id="compare-card-b"></div>
+        </div>
+
+        <div class="callout-strip">
+          <strong>Why Winograd Examples Prove Self-Attention's Power:</strong> In Sentence A (<code>...because it was too tired</code>),
+          <code>"it"</code> attends to <code>"animal"</code>. In Sentence B (<code>...because it was too wide</code>), changing one word redirects
+          <code>"it"</code> to <code>"street"</code>—showing that <code>softmax(QKᵀ/√d_k)</code> dynamically routes information across any distance in <code>O(1)</code> hops.
+        </div>
+      </div>
+    </section>
+
+    <!-- Paper Breakdown -->
+    <section id="paper" class="section">
+      <div class="container">
+        <div class="section-head">
+          <div>
+            <h2>Paper Breakdown: arXiv:1706.03762</h2>
+            <p>Ashish Vaswani, Noam Shazeer, Niki Parmar, Jakob Uszkoreit, Llion Jones, Aidan N. Gomez, Łukasz Kaiser, Illia Polosukhin</p>
+          </div>
+        </div>
+
+        <div class="cards-3">
+          <article class="info-card">
+            <div class="card-num">01 · Scaled Dot-Product Attention</div>
+            <h3>Queries, Keys, Values &amp; √d_k</h3>
+            <p>
+              Each token projects into Query <code>Q</code>, Key <code>K</code>, and Value <code>V</code> vectors.
+              Dot products <code>QKᵀ</code> measure compatibility. Dividing by <code>√d_k</code> prevents large
+              dot-product magnitudes from pushing softmax into regions with tiny gradients.
+            </p>
+            <div class="eq-box">Attention(Q,K,V) = softmax(QKᵀ / √d_k) · V</div>
+          </article>
+
+          <article class="info-card">
+            <div class="card-num">02 · Multi-Head Attention (h = 8)</div>
+            <h3>Attending to Different Subspaces</h3>
+            <p>
+              Instead of one 512-dim attention pass, the Transformer projects <code>Q, K, V</code> into <code>h = 8</code>
+              parallel heads of size <code>d_k = d_v = 64</code>. One head tracks syntax, another resolves pronouns, and another binds verbs—then outputs concatenate via <code>W^O</code>.
+            </p>
+            <div class="eq-box">MultiHead(Q,K,V) = Concat(head₁,…,headₕ)W^O</div>
+          </article>
+
+          <article class="info-card">
+            <div class="card-num">03 · Positional Encoding &amp; FFN</div>
+            <h3>Injecting Order Without Recurrence</h3>
+            <p>
+              Without RNN recurrence, sine and cosine waves of geometric wavelengths encode token position. Each encoder and decoder layer ends with a 2-layer ReLU Feed-Forward Network (<code>d_ff = 2048</code>) and <code>LayerNorm(x + Sublayer(x))</code>.
+            </p>
+            <div class="eq-box">
+              PE(pos,2i) = sin(pos / 10000^(2i/d_model))<br />
+              FFN(x) = max(0, xW₁ + b₁)W₂ + b₂
+            </div>
+          </article>
+        </div>
+
+        <div class="inductive-box">
+          <div>
+            <h3>Encoder (N = 6) vs. Autoregressive Decoder (N = 6)</h3>
+            <p>
+              The <strong>Encoder</strong> has 2 sub-layers per block (bidirectional Multi-Head Self-Attention + FFN), letting every source word see the entire sentence simultaneously.
+              The <strong>Decoder</strong> adds a 3rd sub-layer: <strong>Masked Self-Attention</strong> sets illegal future connections to <code>-∞</code> before softmax to preserve auto-regressive generation, followed by <strong>Cross-Attention</strong> where Decoder queries attend over Encoder keys and values.
+            </p>
+          </div>
+          <div class="hybrid-note">
+            <h4>Training Schedule &amp; Hardware</h4>
+            <p>
+              Trained on WMT 2014 with Adam (<code>β₁=0.9, β₂=0.98</code>), 4,000-step linear warmup + inverse-square-root decay, label smoothing (<code>ε_ls = 0.1</code>), and dropout (<code>0.1</code>). Transformer Big trained in just <strong>3.5 days on 8 P100 GPUs</strong>.
+            </p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Table 1 & Table 2 -->
+    <section id="benchmarks" class="section section-alt">
+      <div class="container">
+        <div class="tables-grid">
+          <div class="table-card">
+            <h3>Table 1 · Layer Complexity &amp; Path Lengths</h3>
+            <p class="table-sub">n = sequence length, d = representation dimension, k = kernel size, r = neighborhood size.</p>
+            <div class="table-scroll">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Layer Type</th>
+                    <th>Complexity / Layer</th>
+                    <th>Sequential Ops</th>
+                    <th>Max Path Length</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr class="highlight-row">
+                    <td><strong>Self-Attention</strong></td>
+                    <td>O(n² · d)</td>
+                    <td><strong>O(1)</strong></td>
+                    <td><strong>O(1)</strong></td>
+                  </tr>
+                  <tr>
+                    <td><strong>Recurrent (RNN)</strong></td>
+                    <td>O(n · d²)</td>
+                    <td>O(n)</td>
+                    <td>O(n)</td>
+                  </tr>
+                  <tr>
+                    <td><strong>Convolutional</strong></td>
+                    <td>O(k · n · d²)</td>
+                    <td>O(1)</td>
+                    <td>O(log_k(n))</td>
+                  </tr>
+                  <tr>
+                    <td><strong>Self-Attention (restricted)</strong></td>
+                    <td>O(r · n · d)</td>
+                    <td>O(1)</td>
+                    <td>O(n / r)</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="table-card">
+            <h3>Model Variants &amp; WMT 2014 Translation BLEU</h3>
+            <p class="table-sub">New single-model state-of-the-art with a fraction of prior training FLOPs.</p>
+            <div class="table-scroll">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Model</th>
+                    <th>d_model / d_ff / h</th>
+                    <th>Params</th>
+                    <th>EN-DE</th>
+                    <th>EN-FR</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td><strong>Transformer (base)</strong></td>
+                    <td>512 / 2048 / 8</td>
+                    <td>65M</td>
+                    <td>27.3</td>
+                    <td>38.1</td>
+                  </tr>
+                  <tr class="highlight-row">
+                    <td><strong>Transformer (big)</strong></td>
+                    <td>1024 / 4096 / 16</td>
+                    <td>213M</td>
+                    <td><strong>28.4</strong></td>
+                    <td><strong>41.8</strong></td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Quiz -->
+    <section id="quiz" class="section">
+      <div class="container">
+        <div class="section-head">
+          <div>
+            <h2>Quick Knowledge Check (arXiv:1706.03762)</h2>
+            <p>Test your mastery of Self-Attention, Positional Encoding, and Encoder–Decoder Transformers.</p>
+          </div>
+          <div class="quiz-score" id="quiz-score">Score: 0 / 5</div>
+        </div>
+        <div id="quiz-container" class="quiz-grid"></div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="container footer-inner">
+      <div>
+        <strong>Transformer 3D Explorer</strong> · Interactive 3D Visual Guide to
+        <a href="https://arxiv.org/pdf/1706.03762" target="_blank" rel="noopener">arXiv:1706.03762</a>
+      </div>
+      <div>
+        Zero-dependency interactive HTML/JS · Works offline &amp; on GitHub Pages
+      </div>
+    </div>
+  </footer>
+
+  <script src="sequences.js"></script>
+  <script src="engine3d.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

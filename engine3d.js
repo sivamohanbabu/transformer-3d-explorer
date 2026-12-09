@@ -30,6 +30,8 @@ window.Transformer3DEngine = class Transformer3DEngine {
     this.stage = 3; // 0..5
     this.headMode = 1;
     this.layerDepth = 6;
+    this.showWaves = true;
+    this.freqPair = 0;
     this.entry = null;
     this.sim = null;
     this.time = 0;
@@ -149,11 +151,19 @@ window.Transformer3DEngine = class Transformer3DEngine {
     this.autoRotate = val;
   }
 
+  setShowWaves(val) {
+    this.showWaves = val;
+  }
+
+  setFreqPair(idx) {
+    this.freqPair = idx;
+  }
+
   setStage(stage) {
     this.stage = stage;
     const presets = {
       0: { yaw: -0.24, pitch: 0.20, distance: 660, targetX: -240, targetY: 0, targetZ: 0 },
-      1: { yaw: -0.45, pitch: 0.30, distance: 680, targetX: -215, targetY: 0, targetZ: 0 },
+      1: { yaw: -0.52, pitch: 0.30, distance: 620, targetX: -235, targetY: 0, targetZ: 0 },
       2: { yaw: -0.38, pitch: 0.36, distance: 740, targetX: -120, targetY: 0, targetZ: 0 },
       3: { yaw: -0.38, pitch: 0.36, distance: 800, targetX: -35, targetY: 0, targetZ: 0 },
       4: { yaw: -0.44, pitch: 0.34, distance: 840, targetX: 65, targetY: 0, targetZ: 0 },
@@ -165,6 +175,7 @@ window.Transformer3DEngine = class Transformer3DEngine {
   setCameraPreset(name) {
     const presets = {
       overview: { yaw: -0.42, pitch: 0.34, distance: 870, targetX: 0, targetY: 0, targetZ: 0 },
+      waves: { yaw: -0.62, pitch: 0.28, distance: 560, targetX: -245, targetY: 0, targetZ: 0 },
       encoder: { yaw: -0.46, pitch: 0.36, distance: 660, targetX: -155, targetY: 0, targetZ: 0 },
       decoder: { yaw: -0.34, pitch: 0.36, distance: 680, targetX: 135, targetY: 0, targetZ: 0 },
       top: { yaw: 0.0, pitch: 1.05, distance: 920, targetX: 0, targetY: 0, targetZ: 0 }
@@ -357,6 +368,113 @@ window.Transformer3DEngine = class Transformer3DEngine {
             tokenIndex: i
           });
         }
+      });
+    }
+
+    // =========================================================
+    // ZONE 1B: 3D Continuous Sine & Cosine Positional Wave Ribbons
+    // =========================================================
+    if (this.showWaves && this.stage >= 1 && n > 1) {
+      const waveBands = [
+        { pairIdx: 0, x: -248, label: 'i=0 (Fast)', amp: 24 },
+        { pairIdx: 1, x: -222, label: 'i=1 (Med)', amp: 22 },
+        { pairIdx: 2, x: -196, label: 'i=2 (Slow)', amp: 20 }
+      ];
+      const yTop = srcStartY - 8;
+      const yBot = srcStartY + (n - 1) * srcStep + 8;
+
+      waveBands.forEach((band) => {
+        const wc = this.project(band.x, 0, 0);
+        if (!wc) return;
+        const isActiveBand = band.pairIdx === Math.min(2, this.freqPair);
+        const divTerm = Math.pow(10000, (2 * band.pairIdx) / 16);
+
+        drawables.push({
+          depth: wc.depth - 2,
+          draw: () => {
+            const ctx2 = this.ctx;
+            ctx2.save();
+
+            // Subtle axis rail
+            const axA = this.project(band.x, yTop, 0);
+            const axB = this.project(band.x, yBot, 0);
+            if (axA && axB) {
+              ctx2.beginPath();
+              ctx2.moveTo(axA.x, axA.y);
+              ctx2.lineTo(axB.x, axB.y);
+              ctx2.strokeStyle = 'rgba(148, 163, 184, 0.2)';
+              ctx2.lineWidth = 1;
+              ctx2.stroke();
+            }
+
+            const steps = 64;
+            // Draw continuous sin(pos / divTerm) in cyan & cos(pos / divTerm) in gold
+            [
+              { fn: Math.sin, col: isActiveBand ? 'rgba(56, 189, 248, 0.96)' : 'rgba(56, 189, 248, 0.45)', lw: isActiveBand ? 2.6 : 1.4, phase: 0 },
+              { fn: Math.cos, col: isActiveBand ? 'rgba(250, 204, 21, 0.92)' : 'rgba(250, 204, 21, 0.40)', lw: isActiveBand ? 2.4 : 1.3, phase: 0 }
+            ].forEach((curve) => {
+              ctx2.beginPath();
+              let started = false;
+              for (let s = 0; s <= steps; s++) {
+                const frac = s / steps;
+                const posVal = frac * (n - 1);
+                const wy = srcStartY + posVal * srcStep;
+                const wz = curve.fn((posVal / divTerm) + this.time * 0.35 * (this.stage === 1 ? 1 : 0.25)) * band.amp;
+                const pr = this.project(band.x, wy, wz);
+                if (!pr) continue;
+                if (!started) { ctx2.moveTo(pr.x, pr.y); started = true; }
+                else ctx2.lineTo(pr.x, pr.y);
+              }
+              ctx2.strokeStyle = curve.col;
+              ctx2.lineWidth = curve.lw;
+              ctx2.stroke();
+            });
+
+            // Sample nodes at each discrete token position (exact PE formula without time drift)
+            for (let i = 0; i < n; i++) {
+              const wy = srcStartY + i * srcStep;
+              const sinZ = Math.sin(i / divTerm) * band.amp;
+              const cosZ = Math.cos(i / divTerm) * band.amp;
+              const pSin = this.project(band.x, wy, sinZ);
+              const pCos = this.project(band.x, wy, cosZ);
+
+              if (pSin) {
+                ctx2.fillStyle = i === sel ? '#ffffff' : '#38bdf8';
+                ctx2.beginPath();
+                ctx2.arc(pSin.x, pSin.y, i === sel ? 4.2 : 2.1, 0, Math.PI * 2);
+                ctx2.fill();
+              }
+              if (pCos) {
+                ctx2.fillStyle = i === sel ? '#ffffff' : '#facc15';
+                ctx2.beginPath();
+                ctx2.arc(pCos.x, pCos.y, i === sel ? 4.2 : 2.1, 0, Math.PI * 2);
+                ctx2.fill();
+              }
+
+              // Connect selected token to its active sin/cos wave coordinates
+              if (i === sel && isActiveBand && pSin && pCos) {
+                const tokProj = this.project(...srcPositions[sel]);
+                if (tokProj) {
+                  ctx2.beginPath();
+                  ctx2.moveTo(tokProj.x, tokProj.y);
+                  ctx2.lineTo(pSin.x, pSin.y);
+                  ctx2.moveTo(tokProj.x, tokProj.y);
+                  ctx2.lineTo(pCos.x, pCos.y);
+                  ctx2.strokeStyle = 'rgba(255, 255, 255, 0.55)';
+                  ctx2.setLineDash([3, 3]);
+                  ctx2.lineWidth = 1.2;
+                  ctx2.stroke();
+                  ctx2.setLineDash([]);
+                }
+              }
+            }
+
+            if (this.stage === 1 || isActiveBand) {
+              this._drawLabel3D(band.x, yTop - 10, 0, band.label, isActiveBand ? '#7dd3fc' : '#64748b', 9);
+            }
+            ctx2.restore();
+          }
+        });
       });
     }
 

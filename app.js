@@ -108,6 +108,8 @@
     activeId: 'tired',
     headMode: 1,
     layerDepth: 6,
+    freqPair: 0,
+    showWaves: true,
     stage: 3,
     selectedToken: 6, // 'it' in first preset
     tourTimer: null,
@@ -224,25 +226,107 @@
     document.getElementById('badge-token').textContent = tok ? `"${tok.word}"` : 'Token 0';
   }
 
-  function drawPEWave(canvas, pe) {
+  function drawPEWave(canvas, tokens, selectedPos, freqPair) {
     const ctx = canvas.getContext('2d');
     const w = canvas.width, h = canvas.height;
+    const n = Math.max(2, tokens.length);
+    const dModel = 16;
+    const divTerm = Math.pow(10000, (2 * freqPair) / dModel);
+
     ctx.clearRect(0, 0, w, h);
     ctx.fillStyle = '#040711';
     ctx.fillRect(0, 0, w, h);
 
-    // Zero baseline
-    ctx.strokeStyle = 'rgba(148,163,184,0.25)';
-    ctx.beginPath(); ctx.moveTo(0, h / 2); ctx.lineTo(w, h / 2); ctx.stroke();
+    // --- TOP PANEL (0..82px): Continuous Sin & Cos Curves across positions ---
+    const padX = 14;
+    const plotW = w - padX * 2;
+    const midY = 44;
+    const ampY = 25;
 
-    const step = w / pe.length;
-    for (let i = 0; i < pe.length; i++) {
-      const val = pe[i];
-      const barH = Math.abs(val) * (h * 0.4);
-      ctx.fillStyle = i % 2 === 0 ? '#38bdf8' : '#facc15';
-      const y = val >= 0 ? h / 2 - barH : h / 2;
-      ctx.fillRect(i * step + 3, y, Math.max(4, step - 6), Math.max(2, barH));
+    ctx.strokeStyle = 'rgba(148,163,184,0.22)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(padX, midY);
+    ctx.lineTo(padX + plotW, midY);
+    ctx.stroke();
+
+    // Smooth Sin curve (cyan) & Cos curve (gold)
+    [
+      { fn: Math.sin, col: '#38bdf8' },
+      { fn: Math.cos, col: '#facc15' }
+    ].forEach((c) => {
+      ctx.beginPath();
+      const samples = 96;
+      for (let s = 0; s <= samples; s++) {
+        const frac = s / samples;
+        const pos = frac * (n - 1);
+        const x = padX + frac * plotW;
+        const y = midY - c.fn(pos / divTerm) * ampY;
+        if (s === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      }
+      ctx.strokeStyle = c.col;
+      ctx.lineWidth = 2;
+      ctx.stroke();
+    });
+
+    // Discrete token markers + highlight cursor at selectedPos
+    const selFrac = n > 1 ? selectedPos / (n - 1) : 0;
+    const selX = padX + selFrac * plotW;
+    ctx.strokeStyle = 'rgba(255,255,255,0.45)';
+    ctx.setLineDash([3, 3]);
+    ctx.beginPath();
+    ctx.moveTo(selX, 14);
+    ctx.lineTo(selX, 78);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    const sinVal = Math.sin(selectedPos / divTerm);
+    const cosVal = Math.cos(selectedPos / divTerm);
+    const sy = midY - sinVal * ampY;
+    const cy = midY - cosVal * ampY;
+
+    ctx.fillStyle = '#38bdf8';
+    ctx.beginPath(); ctx.arc(selX, sy, 4, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#facc15';
+    ctx.beginPath(); ctx.arc(selX, cy, 4, 0, Math.PI * 2); ctx.fill();
+
+    // Legend + live values
+    ctx.font = '600 10px Inter, sans-serif';
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#38bdf8';
+    ctx.fillText(`sin = ${sinVal.toFixed(2)}`, padX, 12);
+    ctx.fillStyle = '#facc15';
+    ctx.fillText(`cos = ${cosVal.toFixed(2)}`, padX + 74, 12);
+    ctx.fillStyle = '#94a3b8';
+    ctx.textAlign = 'right';
+    ctx.fillText(`pos=${selectedPos} (2i=${freqPair * 2})`, w - padX, 12);
+
+    // --- BOTTOM PANEL (88..136px): Positional Encoding Matrix (pos x dim) ---
+    const matY = 88;
+    const matH = h - matY - 6;
+    const cellW = plotW / dModel;
+    const cellH = matH / tokens.length;
+
+    for (let r = 0; r < tokens.length; r++) {
+      const pe = tokens[r].pe;
+      for (let c = 0; c < dModel; c++) {
+        const v = pe[c]; // [-1, 1]
+        if (v >= 0) {
+          ctx.fillStyle = `rgba(56, 189, 248, ${0.15 + v * 0.85})`;
+        } else {
+          ctx.fillStyle = `rgba(250, 204, 21, ${0.15 + Math.abs(v) * 0.85})`;
+        }
+        ctx.fillRect(padX + c * cellW, matY + r * cellH, Math.max(1, cellW - 0.8), Math.max(1, cellH - 0.6));
+      }
     }
+
+    // Highlight selected pos row & active freqPair columns
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 1.4;
+    ctx.strokeRect(padX, matY + selectedPos * cellH, plotW, Math.max(2, cellH));
+    ctx.strokeStyle = 'rgba(250, 204, 21, 0.85)';
+    ctx.strokeRect(padX + freqPair * 2 * cellW, matY, cellW * 2, matH);
   }
 
   function drawAttentionMatrix(canvas, words, matrix, highlightRow) {
@@ -290,7 +374,7 @@
     document.getElementById('insp-role-badge').textContent = tok.role;
     document.getElementById('insp-sub').textContent = `Head ${state.headMode} · Layer ${state.layerDepth}/6 · Total ${state.sim.tokens.length} tokens`;
 
-    drawPEWave(document.getElementById('pe-wave-canvas'), tok.pe);
+    drawPEWave(document.getElementById('pe-wave-canvas'), state.sim.tokens, state.selectedToken, state.freqPair);
     drawAttentionMatrix(document.getElementById('attn-matrix-canvas'), state.sim.words, state.sim.encAttn, state.selectedToken);
 
     const pairs = Array.from(attnRow).map((w, i) => ({ word: state.sim.words[i], weight: w }))
@@ -416,6 +500,19 @@
     engine.setAutoRotate(next);
     e.target.textContent = `Auto-Orbit: ${next ? 'On' : 'Off'}`;
     e.target.classList.toggle('active', next);
+  });
+
+  document.getElementById('btn-toggle-waves').addEventListener('click', (e) => {
+    state.showWaves = !state.showWaves;
+    engine.setShowWaves(state.showWaves);
+    e.target.textContent = `3D Waves: ${state.showWaves ? 'On' : 'Off'}`;
+    e.target.classList.toggle('active', state.showWaves);
+  });
+
+  document.getElementById('select-freq-pair').addEventListener('change', (e) => {
+    state.freqPair = Number(e.target.value);
+    engine.setFreqPair(state.freqPair);
+    updateInspector();
   });
 
   document.getElementById('select-head').addEventListener('change', (e) => {

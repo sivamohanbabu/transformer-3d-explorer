@@ -92,9 +92,11 @@
             <div class="viewport-toolbar">
               <div class="cam-pills">
                 <button class="pill active" data-cam="overview" type="button">Isometric</button>
+                <button class="pill" data-cam="waves" type="button">Sin/Cos Waves</button>
                 <button class="pill" data-cam="encoder" type="button">Encoder Focus</button>
                 <button class="pill" data-cam="decoder" type="button">Decoder &amp; Mask</button>
                 <button class="pill" data-cam="top" type="button">Top-Down</button>
+                <button class="pill active" id="btn-toggle-waves" type="button">3D Waves: On</button>
                 <button class="pill" id="btn-autorotate" type="button">Auto-Orbit: Off</button>
               </div>
               <div class="sim-controls">
@@ -149,8 +151,19 @@
               <div class="insp-sub" id="insp-sub">Click any 3D word or matrix row to inspect Q·Kᵀ/√d_k</div>
 
               <div class="sub-block">
-                <div class="sub-label">Sinusoidal Positional Encoding PE(pos, i)</div>
-                <canvas id="pe-wave-canvas" width="320" height="72"></canvas>
+                <div class="pe-header-row">
+                  <div class="sub-label" style="margin-bottom:0;">Sinusoidal PE Waves (sin / cos)</div>
+                  <label class="mini-select">
+                    <span>Freq:</span>
+                    <select id="select-freq-pair">
+                      <option value="0" selected>i=0 (Fast)</option>
+                      <option value="1">i=1 (Medium)</option>
+                      <option value="2">i=2 (Slow)</option>
+                      <option value="3">i=3 (Long)</option>
+                    </select>
+                  </label>
+                </div>
+                <canvas id="pe-wave-canvas" width="360" height="142"></canvas>
               </div>
 
               <div class="sub-block">
